@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sylvan Study 2.5D — 자연 생태 학습 메타버스</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Pretendard & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&family=Noto+Sans+KR:wght@400;500;700;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Noto Sans KR', 'Inter', sans-serif;
+      background-color: #16261e;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+    /* 유리 질감(Glassmorphism) HUD 스타일 */
+    .glass-panel {
+      background: rgba(18, 34, 26, 0.78);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(167, 243, 208, 0.22);
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45);
+    }
+    .btn-nature {
+      transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .btn-nature:hover:not(:disabled) {
+      transform: translateY(-2px);
+      filter: brightness(1.08);
+    }
+    .btn-nature:active:not(:disabled) {
+      transform: translateY(1px) scale(0.97);
+    }
+    .btn-nature:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(52, 211, 153, 0.35); }
+      50% { box-shadow: 0 0 22px rgba(52, 211, 153, 0.75); }
+    }
+    .glow-active {
+      animation: pulseGlow 2s infinite;
+    }
+  </style>
+</head>
+<body class="relative text-emerald-50">
+
+  <!-- 2.5D 아이소메트릭 메인 캔버스 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- 상단 HUD: 서버 동기화 10초 카운트다운 & 보유 포인트 & 접속 상태 -->
+  <header class="fixed top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+    
+    <!-- 왼쪽: 타이틀 & 연결 상태 & 닉네임 -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex items-center gap-3 pointer-events-auto">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-400 to-teal-700 flex items-center justify-center shadow-inner text-lg">
+        🌿
+      </div>
+      <div>
+        <div class="flex items-center gap-2">
+          <h1 class="font-extrabold text-sm sm:text-base tracking-tight text-emerald-100">SYLVAN STUDY 2.5D</h1>
+          <span id="connBadge" class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30">
+            <span id="connDot" class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+            <span id="connText">로컬 동기화 모드</span>
+          </span>
+        </div>
+        <div class="flex items-center gap-2 mt-0.5 text-xs text-emerald-300/80">
+          <span id="playerTitleBadge" class="px-1.5 py-0.2 rounded bg-emerald-500/25 text-emerald-200 font-bold text-[10px]">새싹 탐험가</span>
+          <span><strong id="playerNameDisplay" class="text-white">숲의여행자</strong></span>
+          <button id="btnChangeName" class="underline hover:text-emerald-200 text-[11px]">이름변경</button>
+          <span>•</span>
+          <span>접속 <strong id="onlineCount" class="text-emerald-200">1</strong>명</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 중앙: 핵심 규칙 [10초당 +1 포인트] -->
+    <div class="glass-panel glow-active rounded-2xl px-4 py-2 flex items-center gap-4 pointer-events-auto border-emerald-400/40">
+      <!-- 보유 포인트 -->
+      <div class="flex items-center gap-2">
+        <div class="w-9 h-9 rounded-xl bg-amber-400/20 border border-amber-300/40 flex items-center justify-center text-lg">
+          ✨
+        </div>
+        <div>
+          <div class="text-[10px] font-medium text-emerald-300/80 uppercase tracking-wider">보유 포인트</div>
+          <div class="flex items-baseline gap-1">
+            <span id="pointsDisplay" class="text-xl font-black text-amber-300 tabular-nums">5</span>
+            <span class="text-xs font-bold text-amber-200/80">PT</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="h-8 w-[1px] bg-emerald-500/25"></div>
+
+      <!-- 10.0s 카운트다운 -->
+      <div class="min-w-[130px] sm:min-w-[155px]">
+        <div class="flex items-center justify-between text-xs mb-1">
+          <span class="text-emerald-200/90 font-medium text-[11px]">집중 보상 (+1PT)</span>
+          <span id="countdownDisplay" class="font-extrabold text-emerald-300 tabular-nums text-xs">10.0s</span>
+        </div>
+        <div class="w-full h-2 bg-emerald-950/90 rounded-full overflow-hidden border border-emerald-500/30 p-0.5">
+          <div id="countdownBar" class="h-full bg-gradient-to-r from-emerald-400 via-teal-300 to-amber-300 rounded-full transition-all duration-75" style="width: 0%;"></div>
+        </div>
+        <div class="flex justify-between items-center mt-0.5 text-[10px] text-emerald-400/75">
+          <span>내 순위: <strong id="myRankText" class="text-amber-200">1위</strong></span>
+          <span id="syncOffsetText">오프셋: 0ms</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 오른쪽: 순위표 / 상점 / 서버 설정 버튼 -->
+    <div class="glass-panel rounded-2xl px-2.5 py-2 flex items-center gap-1.5 pointer-events-auto">
+      <button id="btnOpenLeaderboard" class="btn-nature px-3 py-1.5 rounded-xl bg-amber-500/90 hover:bg-amber-400 text-emerald-950 font-extrabold text-xs flex items-center gap-1 shadow-md">
+        <span>🏆</span>
+        <span>순위표</span>
+      </button>
+      <button id="btnOpenShop" class="btn-nature px-3 py-1.5 rounded-xl bg-teal-700/85 hover:bg-teal-600 border border-teal-300/40 text-xs font-bold text-white flex items-center gap-1">
+        <span>🛒</span>
+        <span>상점</span>
+      </button>
+      <button id="btnToggleServerModal" class="btn-nature px-2.5 py-1.5 rounded-xl bg-emerald-900/80 hover:bg-emerald-800 border border-emerald-400/30 text-xs font-semibold text-emerald-100">
+        🔌
+      </button>
+    </div>
+  </header>
+
+  <!-- 좌측 하단: 실시간 채팅 패널 (캐릭터 머리 위 말풍선 연동) -->
+  <aside id="chatPanel" class="fixed bottom-16 sm:bottom-14 left-3 z-20 w-72 sm:w-80 glass-panel rounded-2xl p-2.5 pointer-events-auto flex flex-col gap-2">
+    <div class="flex items-center justify-between px-1">
+      <span class="text-[11px] font-bold text-emerald-300 flex items-center gap-1">
+        <span>💬</span> 실시간 라운지 채팅
+      </span>
+      <button id="btnToggleChatSize" class="text-[10px] text-emerald-300/70 hover:text-white">접기/펼치기</button>
+    </div>
+    <div id="chatMessages" class="h-28 overflow-y-auto space-y-1.5 px-1 text-xs pr-1">
+      <div class="text-emerald-300/80 text-[11px]">🌱 자연 공간에 오신 것을 환영합니다! 10초마다 +1PT가 지급되며 친구들과 실시간 대화할 수 있습니다.</div>
+    </div>
+    <form id="chatForm" class="flex items-center gap-1.5">
+      <input id="chatInput" type="text" maxlength="60" placeholder="메시지 입력 (Enter)..."
+             class="flex-1 px-2.5 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-500/35 text-xs text-white placeholder-emerald-400/40 focus:outline-none focus:border-emerald-300" />
+      <button type="submit" class="btn-nature px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-extrabold text-xs">
+        전송
+      </button>
+    </form>
+  </aside>
+
+  <!-- 알림 토스트 메시지 영역 (alert 대체) -->
+  <div id="toastContainer" class="fixed top-24 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-2 pointer-events-none"></div>
+
+  <!-- 하단 HUD: 조작 가이드 & 실시간 포인트 순위표 -->
+  <footer class="fixed bottom-3 left-3 right-3 z-20 flex items-end justify-between gap-3 pointer-events-none">
+    
+    <!-- 조작 가이드 -->
+    <div class="glass-panel rounded-2xl px-3.5 py-2 hidden xl:flex items-center gap-2.5 text-xs text-emerald-200/85 pointer-events-auto">
+      <div class="flex items-center gap-1">
+        <kbd class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-600/40 font-mono text-[10px]">WASD</kbd>
+        <span>이동</span>
+      </div>
+      <span class="text-emerald-600">|</span>
+      <div><kbd class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-600/40 font-mono text-[10px]">L</kbd> 포인트 순위표</div>
+      <span class="text-emerald-600">|</span>
+      <div><kbd class="px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-600/40 font-mono text-[10px]">B</kbd> 영구 외형 상점</div>
+    </div>
+
+    <!-- 우측 실시간 포인트 순위표 패널 -->
+    <div class="glass-panel rounded-2xl px-4 py-2.5 min-w-[220px] sm:min-w-[245px] ml-auto pointer-events-auto border-amber-400/30">
+      <div class="flex items-center justify-between mb-1.5">
+        <div class="text-[11px] font-extrabold text-amber-300 uppercase tracking-wider flex items-center gap-1">
+          <span>🏆</span> 실시간 포인트 순위표
+        </div>
+        <button id="btnExpandLeaderboard" class="text-[10px] text-emerald-300/80 hover:text-white underline">전체보기</button>
+      </div>
+      <ul id="playerListUI" class="space-y-1.5 text-xs"></ul>
+    </div>
+  </footer>
+
+  <!-- 전체 포인트 순위표 모달 -->
+  <div id="leaderboardModal" class="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 border border-amber-400/40 max-h-[82vh] flex flex-col">
+      <div class="flex items-center justify-between mb-4">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">🏆</span>
+          <div>
+            <h2 class="text-base font-extrabold text-white">전체 포인트 순위표</h2>
+            <p class="text-[11px] text-emerald-300/80">접속 중인 플레이어들의 보유 포인트 기준 실시간 순위입니다.</p>
+          </div>
+        </div>
+        <button id="btnCloseLeaderboard" class="w-8 h-8 rounded-full bg-emerald-900/80 text-emerald-200 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+
+      <div id="fullLeaderboardList" class="space-y-2 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- 영구 외형 상점 모달 (52종 영구 외형) -->
+  <div id="shopModal" class="fixed inset-0 z-40 bg-black/65 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-3xl w-full p-6 border border-teal-400/40 max-h-[86vh] flex flex-col">
+      <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div class="flex items-center gap-2">
+          <span class="text-xl">✨</span>
+          <div>
+            <h2 class="text-base font-extrabold text-white">실반 영구 외형 상점 (총 52종)</h2>
+            <p class="text-[11px] text-emerald-300/80">구매한 모든 외형은 <strong>영구 소장</strong>되며 언제든 자유롭게 장착할 수 있습니다.</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300/40 text-xs font-black text-amber-300">
+            보유: <span id="shopPointsDisplay">0</span> PT
+          </span>
+          <button id="btnCloseShop" class="w-8 h-8 rounded-full bg-emerald-900/80 text-emerald-200 hover:text-white flex items-center justify-center">✕</button>
+        </div>
+      </div>
+
+      <!-- 카테고리 필터 탭 -->
+      <div class="flex flex-wrap items-center gap-1.5 mb-3">
+        <button data-shop-filter="all" class="shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-500 text-emerald-950">전체 (52)</button>
+        <button data-shop-filter="color" class="shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-950/80 text-emerald-200 border border-emerald-500/30">정령 빛깔 (24)</button>
+        <button data-shop-filter="crown" class="shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-950/80 text-emerald-200 border border-emerald-500/30">머리 장식 (16)</button>
+        <button data-shop-filter="aura" class="shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-950/80 text-emerald-200 border border-emerald-500/30">오라 링 (12)</button>
+      </div>
+
+      <div id="shopItemsGrid" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- 서버 연결 및 닉네임 설정 모달 -->
+  <div id="serverModal" class="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 border border-emerald-400/30">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-lg font-extrabold text-white flex items-center gap-2">
+          <span>🌐</span> 실시간 멀티플레이 & 동기화 설정
+        </h2>
+        <button id="btnCloseModal" class="w-8 h-8 rounded-full bg-emerald-900/80 text-emerald-200 hover:text-white flex items-center justify-center">✕</button>
+      </div>
+
+      <div class="space-y-4 text-sm">
+        <div>
+          <label class="block text-xs font-semibold text-emerald-300 mb-1">정령 닉네임</label>
+          <input id="inputNickname" type="text" maxlength="12" placeholder="닉네임 입력"
+                 class="w-full px-3.5 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/40 text-white focus:outline-none focus:border-emerald-300" />
+        </div>
+
+        <div>
+          <label class="block text-xs font-semibold text-emerald-300 mb-1">WebSocket 서버 URL (로컬 백엔드 구동 시)</label>
+          <input id="inputWsUrl" type="text" value="ws://localhost:8080"
+                 class="w-full px-3.5 py-2 rounded-xl bg-emerald-950/90 border border-emerald-500/40 text-emerald-100 font-mono text-xs focus:outline-none focus:border-emerald-300" />
+          <p class="text-[11px] text-emerald-300/70 mt-1.5 leading-relaxed">
+            백엔드 서버가 꺼져 있으면 자동으로 <strong>로컬 서버 시간 동기화 모드</strong>로 동작하며 백그라운드에서 서버 재연결을 시도합니다.
+          </p>
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btnSaveSettings" class="btn-nature px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-emerald-950 font-extrabold text-xs">
+            적용 및 재연결
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * SYLVAN STUDY 2.5D - 클라이언트 코어 엔진
+     * 1. 서버 시간 오프셋 동기화(NTP 방식) 및 10,000ms(10초) 정확 주기 포인트 지급
+     * 2. 2.5D 아이소메트릭 쿼터뷰 투영, 높이(Z축), 동적 그림자, 깊이 정렬(Painter's Algorithm)
+     * 3. WebSocket 실시간 멀티플레이 + 자동 재연결 + 포인트 기반 실시간 순위표
+     * ============================================================================
+     */
+
+    // --- 1. 전역 상수 및 52종 영구 외형 카탈로그 ---
+    const POINT_INTERVAL_MS = 10000; // 정확히 10초(10,000ms)마다 +1 포인트
+    const WORLD_SIZE = 14;           // 14 x 14 아이소메트릭 타일 그리드
+    const TILE_W = 84;               // 아이소메트릭 타일 가로 폭
+    const TILE_H = 42;               // 아이소메트릭 타일 세로 높이 (2:1 비율)
+
+    // [외형 1] 정령 빛깔 24종
+    const SPIRIT_PALETTES = [
+      { name: '에메랄드 이슬', primary: '#34d399', glow: '#6ee7b7', cost: 0 },
+      { name: '새벽 이끼', primary: '#22c55e', glow: '#86efac', cost: 2 },
+      { name: '민트 산들바람', primary: '#2dd4bf', glow: '#99f6e4', cost: 2 },
+      { name: '청록 시냇물', primary: '#06b6d4', glow: '#67e8f9', cost: 3 },
+      { name: '하늘 구름빛', primary: '#38bdf8', glow: '#bae6fd', cost: 3 },
+      { name: '심해 사파이어', primary: '#3b82f6', glow: '#93c5fd', cost: 4 },
+      { name: '은하수 인디고', primary: '#6366f1', glow: '#a5b4fc', cost: 4 },
+      { name: '라벤더 안개', primary: '#a855f7', glow: '#d8b4fe', cost: 5 },
+      { name: '자수정 밤하늘', primary: '#c084fc', glow: '#f3e8ff', cost: 5 },
+      { name: '벚꽃 바람', primary: '#f472b6', glow: '#fbcfe8', cost: 6 },
+      { name: '장미 석양', primary: '#fb7185', glow: '#fecdd3', cost: 6 },
+      { name: '산호초 불꽃', primary: '#f87171', glow: '#fecaca', cost: 7 },
+      { name: '단풍잎 노을', primary: '#fb923c', glow: '#fed7aa', cost: 7 },
+      { name: '호박빛 수지', primary: '#f59e0b', glow: '#fde68a', cost: 8 },
+      { name: '황금 햇살', primary: '#facc15', glow: '#fef08a', cost: 8 },
+      { name: '레몬 새싹', primary: '#a3e635', glow: '#d9f99d', cost: 9 },
+      { name: '비취 숲속', primary: '#10b981', glow: '#a7f3d0', cost: 9 },
+      { name: '백금 달빛', primary: '#e2e8f0', glow: '#ffffff', cost: 10 },
+      { name: '진주 물방울', primary: '#f8fafc', glow: '#cbd5e1', cost: 11 },
+      { name: '흑요석 그림자', primary: '#64748b', glow: '#cbd5e1', cost: 12 },
+      { name: '마젠타 오로라', primary: '#e879f9', glow: '#fae8ff', cost: 13 },
+      { name: '터콰이즈 산호', primary: '#14b8a6', glow: '#5eead4', cost: 14 },
+      { name: '태양의 불사조', primary: '#ef4444', glow: '#fca5a5', cost: 15 },
+      { name: '천상의 프리즘', primary: '#38bdf8', glow: '#fde047', cost: 18 }
+    ];
+
+    // [외형 2] 머리 장식(관) 16종
+    const CROWN_STYLES = [
+      { id: 'crown_leaf', name: '기본 새싹 잎사귀', icon: '🌱', color: '#4ade80', cost: 0 },
+      { id: 'crown_clover', name: '네잎클로버 핀', icon: '🍀', color: '#22c55e', cost: 2 },
+      { id: 'crown_daisy', name: '하얀 데이지 꽃', icon: '🌼', color: '#fef08a', cost: 3 },
+      { id: 'crown_sakura', name: '벚꽃 화관', icon: '🌸', color: '#f9a8d4', cost: 4 },
+      { id: 'crown_mushroom', name: '붉은 숲버섯 모자', icon: '🍄', color: '#f87171', cost: 5 },
+      { id: 'crown_acorn', name: '도토리 베레모', icon: '🌰', color: '#d97706', cost: 5 },
+      { id: 'crown_fern', name: '고대 고사리 관', icon: '🌿', color: '#34d399', cost: 6 },
+      { id: 'crown_sunflower', name: '해바라기 왕관', icon: '🌻', color: '#facc15', cost: 7 },
+      { id: 'crown_laurel', name: '황금 월계관', icon: '🏆', color: '#fbbf24', cost: 8 },
+      { id: 'crown_crystal', name: '수정 광석 뿔', icon: '💎', color: '#38bdf8', cost: 9 },
+      { id: 'crown_antler', name: '숲수호자 사슴뿔', icon: '🦌', color: '#b45309', cost: 10 },
+      { id: 'crown_star', name: '별빛 티아라', icon: '⭐', color: '#fde047', cost: 12 },
+      { id: 'crown_moon', name: '초승달 머리장식', icon: '🌙', color: '#c084fc', cost: 13 },
+      { id: 'crown_halo', name: '천사의 빛무리', icon: '😇', color: '#ffffff', cost: 15 },
+      { id: 'crown_phoenix', name: '불꽃 깃털 관', icon: '🔥', color: '#fb7185', cost: 16 },
+      { id: 'crown_royal', name: '대자연의 제왕관', icon: '👑', color: '#f59e0b', cost: 20 }
+    ];
+
+    // [외형 3] 오라 링 12종
+    const AURA_STYLES = [
+      { id: 'aura_none', name: '기본 그림자 오라', icon: '⭕', color: '#94a3b8', cost: 0 },
+      { id: 'aura_dew', name: '이슬 파문 링', icon: '💧', color: '#38bdf8', cost: 3 },
+      { id: 'aura_grass', name: '풀잎 회오리', icon: '🍃', color: '#4ade80', cost: 4 },
+      { id: 'aura_firefly', name: '반딧불이 고리', icon: '✨', color: '#fde047', cost: 5 },
+      { id: 'aura_petal', name: '벚꽃 잎 소용돌이', icon: '🌸', color: '#f472b6', cost: 6 },
+      { id: 'aura_wind', name: '바람의 결계', icon: '🌀', color: '#2dd4bf', cost: 7 },
+      { id: 'aura_amber', name: '호박빛 마법진', icon: '🔆', color: '#f59e0b', cost: 9 },
+      { id: 'aura_frost', name: '서리 결정 고리', icon: '❄️', color: '#bae6fd', cost: 10 },
+      { id: 'aura_mystic', name: '자수정 성운 링', icon: '🔮', color: '#c084fc', cost: 12 },
+      { id: 'aura_solar', name: '태양의 후광', icon: '☀️', color: '#fb923c', cost: 14 },
+      { id: 'aura_galaxy', name: '은하수 궤도', icon: '🌌', color: '#818cf8', cost: 16 },
+      { id: 'aura_rainbow', name: '무지개 조화 결계', icon: '🌈', color: '#34d399', cost: 20 }
+    ];
+
+    // 52종 전체 상점 아이템 통합
+    const SHOP_ITEMS = [
+      ...SPIRIT_PALETTES.map((p, idx) => ({
+        id: `color_${idx}`,
+        category: 'color',
+        categoryLabel: '정령 빛깔',
+        icon: '🎨',
+        swatch: p.primary,
+        name: p.name,
+        desc: `정령의 몸체와 빛무리를 [${p.name}] 색상으로 영구 변경합니다.`,
+        cost: p.cost,
+        paletteIdx: idx
+      })),
+      ...CROWN_STYLES.map((c) => ({
+        id: c.id,
+        category: 'crown',
+        categoryLabel: '머리 장식',
+        icon: c.icon,
+        swatch: c.color,
+        name: c.name,
+        desc: `정령 머리 위에 [${c.name}] 외형을 영구 장착합니다.`,
+        cost: c.cost,
+        crownId: c.id
+      })),
+      ...AURA_STYLES.map((a) => ({
+        id: a.id,
+        category: 'aura',
+        categoryLabel: '오라 링',
+        icon: a.icon,
+        swatch: a.color,
+        name: a.name,
+        desc: `정령의 발밑에 신비로운 [${a.name}] 효과를 영구 부여합니다.`,
+        cost: a.cost,
+        auraId: a.id
+      }))
+    ];
+
+    // 로컬 스토리지에서 세션 영속성 복원 (새로고침 시에도 타임스탬프와 영구 외형 유지)
+    const savedState = (() => {
+      try {
+        return JSON.parse(localStorage.getItem('sylvan_grove_state_v1')) || {};
+      } catch (e) {
+        return {};
+      }
+    })();
+
+    const defaultOwnedCosmetics = ['color_0', 'crown_leaf', 'aura_none'];
+    const mergedOwned = Array.from(new Set([
+      ...defaultOwnedCosmetics,
+      ...(Array.isArray(savedState.ownedItems) ? savedState.ownedItems : [])
+    ]));
+
+    const state = {
+      playerId: savedState.playerId || ('spirit_' + Math.random().toString(36).substring(2, 9)),
+      nickname: savedState.nickname || ('숲의여행자_' + Math.floor(100 + Math.random() * 900)),
+      wsUrl: savedState.wsUrl || 'ws://localhost:8080',
+      isConnected: false,
+      ws: null,
+      reconnectTimer: null,
+      reconnectAttempts: 0,
+      serverTimeOffsetMs: 0,
+      anchorEpochMs: savedState.anchorEpochMs || Date.now(),
+      lastAwardedCycle: savedState.lastAwardedCycle || 0,
+      points: typeof savedState.points === 'number' ? savedState.points : 5,
+      ownedItems: mergedOwned,
+      equippedTitle: savedState.equippedTitle || '새싹 탐험가',
+
+      // 플레이어 물리/영구 외형 상태
+      me: {
+        x: 6.5,
+        y: 6.5,
+        z: 0,
+        targetX: null,
+        targetY: null,
+        paletteIdx: typeof savedState.paletteIdx === 'number' ? savedState.paletteIdx : 0,
+        crownId: savedState.crownId || 'crown_leaf',
+        auraId: savedState.auraId || 'aura_none',
+        speedBoostUntil: 0,
+        novaUntil: 0,
+        level: 1,
+        bobPhase: 0,
+        chatBubble: null,
+        chatBubbleUntil: 0
+      },
+
+      // 원격 플레이어 맵
+      remotePlayers: new Map(),
+      // 월드 오브젝트 (나무, 바위, 꽃)
+      worldObjects: [],
+      // 파티클 및 떠오르는 텍스트 이펙트
+      particles: [],
+      floatingTexts: [],
+      // 키보드 입력 상태
+      keys: {},
+      // 카메라 오프셋
+      camera: { x: 0, y: 0 }
+    };
+
+    if (!savedState.anchorEpochMs) {
+      state.anchorEpochMs = Date.now();
+      state.lastAwardedCycle = 0;
+    }
+
+    function persistState() {
+      try {
+        localStorage.setItem('sylvan_grove_state_v1', JSON.stringify({
+          playerId: state.playerId,
+          nickname: state.nickname,
+          wsUrl: state.wsUrl,
+          anchorEpochMs: state.anchorEpochMs,
+          lastAwardedCycle: state.lastAwardedCycle,
+          points: state.points,
+          ownedItems: state.ownedItems,
+          equippedTitle: state.equippedTitle,
+          paletteIdx: state.me.paletteIdx,
+          crownId: state.me.crownId,
+          auraId: state.me.auraId
+        }));
+      } catch (e) {}
+    }
+
+    /**
+     * 신뢰할 수 있는 현재 서버 시간(ms) 반환
+     */
+    function getTrustedServerNow() {
+      return Date.now() + state.serverTimeOffsetMs;
+    }
+
+    // --- 2. 2.5D 아이소메트릭 지형 및 오브젝트 초기화 ---
+    const terrainGrid = [];
+    function initWorld() {
+      for (let gx = 0; gx < WORLD_SIZE; gx++) {
+        terrainGrid[gx] = [];
+        for (let gy = 0; gy < WORLD_SIZE; gy++) {
+          const distCenter = Math.hypot(gx - 6.5, gy - 6.5);
+          const isWater = (gx >= 9 && gx <= 11 && gy >= 3 && gy <= 5) || (gx === 10 && gy === 6);
+          let elevation = 0;
+          let type = 'grass';
+
+          if (isWater) {
+            type = 'water';
+            elevation = -6;
+          } else if (distCenter < 2.2) {
+            type = 'sanctuary';
+            elevation = 8;
+          } else if ((gx + gy) % 5 === 0 && distCenter > 3.5) {
+            type = 'hill';
+            elevation = 12;
+          }
+          terrainGrid[gx][gy] = { gx, gy, type, elevation };
+        }
+      }
+
+      const initialProps = [
+        { x: 1.5, y: 1.5, type: 'pine', scale: 1.15 },
+        { x: 2.3, y: 1.2, type: 'pine', scale: 0.9 },
+        { x: 1.2, y: 3.1, type: 'rock', scale: 1.0 },
+        { x: 4.2, y: 1.8, type: 'sakura', scale: 1.1 },
+        { x: 11.8, y: 1.6, type: 'pine', scale: 1.2 },
+        { x: 12.4, y: 8.5, type: 'sakura', scale: 1.15 },
+        { x: 2.0, y: 11.5, type: 'pine', scale: 1.25 },
+        { x: 3.1, y: 12.1, type: 'flower', scale: 1.0 },
+        { x: 8.4, y: 11.8, type: 'rock', scale: 1.1 },
+        { x: 11.5, y: 11.8, type: 'pine', scale: 1.1 },
+        { x: 5.2, y: 5.2, type: 'flower', scale: 1.1 },
+        { x: 7.8, y: 7.8, type: 'flower', scale: 1.1 },
+        { x: 7.8, y: 5.2, type: 'flower', scale: 1.0 },
+        { x: 5.2, y: 7.8, type: 'flower', scale: 1.0 }
+      ];
+
+      state.worldObjects = initialProps.map((p, idx) => ({
+        id: 'init_' + idx,
+        ...p,
+        createdAt: 0
+      }));
+    }
+
+    // --- 3. WebSocket 실시간 통신 & 자동 재연결 ---
+    function connectWebSocket() {
+      if (state.ws) {
+        try { state.ws.close(); } catch (e) {}
+      }
+      clearTimeout(state.reconnectTimer);
+
+      try {
+        const ws = new WebSocket(state.wsUrl);
+        state.ws = ws;
+
+        ws.onopen = () => {
+          state.isConnected = true;
+          state.reconnectAttempts = 0;
+          updateConnectionUI(true);
+          showToast('🌐 실시간 자연 서버에 연결되었습니다!', 'emerald');
+
+          ws.send(JSON.stringify({
+            type: 'JOIN',
+            clientSendTime: Date.now(),
+            player: {
+              id: state.playerId,
+              nickname: state.nickname,
+              x: state.me.x,
+              y: state.me.y,
+              paletteIdx: state.me.paletteIdx,
+              crownId: state.me.crownId,
+              auraId: state.me.auraId
+            }
+          }));
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            handleServerMessage(msg);
+          } catch (err) {
+            console.error('메시지 파싱 오류:', err);
+          }
+        };
+
+        ws.onclose = () => {
+          const wasConnected = state.isConnected;
+          state.isConnected = false;
+          updateConnectionUI(false);
+          if (wasConnected) {
+            showToast('⚠️ 서버 연결이 끊어졌습니다. 백그라운드에서 재연결을 시도합니다.', 'amber');
+          }
+          scheduleReconnect();
+        };
+
+        ws.onerror = () => {};
+      } catch (e) {
+        state.isConnected = false;
+        updateConnectionUI(false);
+        scheduleReconnect();
+      }
+    }
+
+    function scheduleReconnect() {
+      clearTimeout(state.reconnectTimer);
+      const delay = Math.min(10000, 1500 * Math.pow(1.4, state.reconnectAttempts));
+      state.reconnectAttempts++;
+      state.reconnectTimer = setTimeout(() => {
+        connectWebSocket();
+      }, delay);
+    }
+
+    function sendWs(payload) {
+      if (state.ws && state.ws.readyState === WebSocket.OPEN) {
+        state.ws.send(JSON.stringify(payload));
+      }
+    }
+
+    function handleServerMessage(msg) {
+      if (msg.type === 'WELCOME_SYNC') {
+        const clientReceiveTime = Date.now();
+        const rtt = clientReceiveTime - (msg.clientSendTime || clientReceiveTime);
+        const estimatedServerNow = msg.serverNow + rtt / 2;
+        state.serverTimeOffsetMs = Math.round(estimatedServerNow - clientReceiveTime);
+
+        if (typeof msg.anchorEpochMs === 'number') {
+          state.anchorEpochMs = msg.anchorEpochMs;
+        }
+        if (typeof msg.points === 'number') {
+          state.points = msg.points;
+        }
+        document.getElementById('syncOffsetText').textContent = `오프셋: ${state.serverTimeOffsetMs}ms`;
+        persistState();
+      } else if (msg.type === 'POINT_AWARDED') {
+        state.points = msg.points;
+        persistState();
+        triggerPointRewardVisual(msg.gained || 1);
+      } else if (msg.type === 'WORLD_STATE') {
+        const activeIds = new Set();
+        (msg.players || []).forEach(p => {
+          if (p.id === state.playerId) {
+            if (typeof p.points === 'number') state.points = p.points;
+            return;
+          }
+          activeIds.add(p.id);
+          const existing = state.remotePlayers.get(p.id);
+          if (existing) {
+            existing.targetX = p.x;
+            existing.targetY = p.y;
+            existing.nickname = p.nickname;
+            existing.paletteIdx = p.paletteIdx;
+            existing.crownId = p.crownId || existing.crownId || 'crown_leaf';
+            existing.auraId = p.auraId || existing.auraId || 'aura_none';
+            existing.points = p.points;
+          } else {
+            state.remotePlayers.set(p.id, {
+              id: p.id,
+              nickname: p.nickname,
+              x: p.x,
+              y: p.y,
+              targetX: p.x,
+              targetY: p.y,
+              paletteIdx: p.paletteIdx || 0,
+              crownId: p.crownId || 'crown_leaf',
+              auraId: p.auraId || 'aura_none',
+              points: p.points || 0,
+              bobPhase: Math.random() * Math.PI * 2,
+              chatBubble: null,
+              chatBubbleUntil: 0
+            });
+          }
+        });
+        for (const id of state.remotePlayers.keys()) {
+          if (!activeIds.has(id)) state.remotePlayers.delete(id);
+        }
+      } else if (msg.type === 'CHAT_MESSAGE') {
+        if (msg.senderId === state.playerId) return;
+        appendChatMessage(msg.nickname || '익명정령', msg.text || '', false);
+        const sender = state.remotePlayers.get(msg.senderId);
+        if (sender) {
+          sender.chatBubble = msg.text;
+          sender.chatBubbleUntil = Date.now() + 5000;
+        }
+      }
+    }
+
+    // --- 4. 핵심 규칙: 10초(10,000ms) 주기 정밀 포인트 동기화 루프 ---
+    function syncPointTimer() {
+      const trustedNow = getTrustedServerNow();
+      const elapsedMs = Math.max(0, trustedNow - state.anchorEpochMs);
+      const currentCycle = Math.floor(elapsedMs / POINT_INTERVAL_MS);
+      const msIntoCurrentCycle = elapsedMs % POINT_INTERVAL_MS;
+      const remainingMs = POINT_INTERVAL_MS - msIntoCurrentCycle;
+
+      // 로컬 동기화 모드일 때 정확히 10,000ms 경계마다 +1 포인트 지급
+      if (!state.isConnected && currentCycle > state.lastAwardedCycle) {
+        const gained = currentCycle - state.lastAwardedCycle;
+        state.lastAwardedCycle = currentCycle;
+        state.points += gained;
+        persistState();
+        triggerPointRewardVisual(gained);
+      } else if (state.isConnected && currentCycle > state.lastAwardedCycle) {
+        state.lastAwardedCycle = currentCycle;
+      }
+
+      // HUD 실시간 업데이트
+      const secText = (remainingMs / 1000).toFixed(1) + 's';
+      const progressPct = (msIntoCurrentCycle / POINT_INTERVAL_MS) * 100;
+
+      document.getElementById('countdownDisplay').textContent = secText;
+      document.getElementById('countdownBar').style.width = `${progressPct}%`;
+      document.getElementById('pointsDisplay').textContent = state.points;
+      document.getElementById('playerTitleBadge').textContent = state.equippedTitle;
+      const shopPtEl = document.getElementById('shopPointsDisplay');
+      if (shopPtEl) shopPtEl.textContent = state.points;
+    }
+
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) {
+        syncPointTimer();
+        if (state.isConnected) {
+          sendWs({ type: 'PING_SYNC', clientSendTime: Date.now() });
+        }
+      }
+    });
+
+    function triggerPointRewardVisual(gained) {
+      spawnFloatingText(state.me.x, state.me.y, `+${gained} PT ✨`, '#fde047');
+      spawnBurstParticles(state.me.x, state.me.y, '#34d399', 16);
+      showToast(`🌿 자연 집중 완료! +${gained} 포인트가 지급되었습니다. (보유: ${state.points} PT)`, 'emerald');
+      updateLeaderboardUI(true);
+    }
+
+    // --- 5. 토스트, 플로팅 텍스트, 파티클 ---
+    function showToast(message, tone = 'emerald') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const toneStyles = {
+        emerald: 'bg-emerald-900/90 border-emerald-400/50 text-emerald-100',
+        amber: 'bg-amber-900/90 border-amber-400/50 text-amber-100',
+        rose: 'bg-rose-900/90 border-rose-400/50 text-rose-100'
+      };
+      el.className = `px-4 py-2 rounded-2xl border shadow-xl text-xs font-bold backdrop-blur-md transition-all duration-300 ${toneStyles[tone] || toneStyles.emerald}`;
+      el.textContent = message;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-8px)';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function spawnFloatingText(wx, wy, text, color = '#ffffff') {
+      state.floatingTexts.push({
+        x: wx,
+        y: wy,
+        z: 45,
+        text,
+        color,
+        life: 1.5,
+        maxLife: 1.5
+      });
+    }
+
+    function spawnBurstParticles(wx, wy, color, count = 14) {
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 0.8 + Math.random() * 1.8;
+        state.particles.push({
+          x: wx,
+          y: wy,
+          z: 16,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          vz: 28 + Math.random() * 25,
+          color,
+          size: 3 + Math.random() * 3,
+          life: 0.9 + Math.random() * 0.4,
+          maxLife: 1.3
+        });
+      }
+    }
+
+    // --- 6. 2.5D 아이소메트릭 좌표 변환 ---
+    function worldToScreen(wx, wy, wz = 0) {
+      const isoX = (wx - wy) * (TILE_W / 2);
+      const isoY = (wx + wy) * (TILE_H / 2) - wz;
+      return {
+        x: isoX + state.camera.x,
+        y: isoY + state.camera.y
+      };
+    }
+
+    function screenToWorld(sx, sy) {
+      const rx = sx - state.camera.x;
+      const ry = sy - state.camera.y;
+      const wx = (rx / (TILE_W / 2) + ry / (TILE_H / 2)) / 2;
+      const wy = (ry / (TILE_H / 2) - rx / (TILE_W / 2)) / 2;
+      return { x: wx, y: wy };
+    }
+
+    // --- 7. 2.5D 캔버스 렌더링 엔진 ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    function resizeCanvas() {
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = window.innerWidth * dpr;
+      canvas.height = window.innerHeight * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    }
+    window.addEventListener('resize', resizeCanvas);
+    resizeCanvas();
+
+    function drawIsoTile(tile, timeSec) {
+      const { gx, gy, type } = tile;
+      let elev = tile.elevation;
+      if (type === 'water') {
+        elev += Math.sin(timeSec * 2.5 + gx + gy) * 1.5;
+      }
+
+      const topCenter = worldToScreen(gx + 0.5, gy + 0.5, elev);
+      const pTop = worldToScreen(gx, gy, elev);
+      const pRight = worldToScreen(gx + 1, gy, elev);
+      const pBottom = worldToScreen(gx + 1, gy + 1, elev);
+      const pLeft = worldToScreen(gx, gy + 1, elev);
+
+      const baseDepth = 16;
+      const pBottomBase = worldToScreen(gx + 1, gy + 1, elev - baseDepth);
+      const pLeftBase = worldToScreen(gx, gy + 1, elev - baseDepth);
+      const pRightBase = worldToScreen(gx + 1, gy, elev - baseDepth);
+
+      // 윗면 색상
+      let topFill = (gx + gy) % 2 === 0 ? '#2c5e43' : '#26533b';
+      let leftSideFill = '#1b3b2a';
+      let rightSideFill = '#142c20';
+
+      if (type === 'water') {
+        topFill = '#1d6f8a';
+        leftSideFill = '#134e63';
+        rightSideFill = '#0e3a4a';
+      } else if (type === 'sanctuary') {
+        topFill = (gx + gy) % 2 === 0 ? '#3b7a57' : '#336b4c';
+        leftSideFill = '#234a35';
+        rightSideFill = '#1a3828';
+      } else if (type === 'hill') {
+        topFill = '#356b49';
+        leftSideFill = '#244731';
+        rightSideFill = '#1a3524';
+      }
+
+      // 좌측 입체 면
+      ctx.beginPath();
+      ctx.moveTo(pLeft.x, pLeft.y);
+      ctx.lineTo(pBottom.x, pBottom.y);
+      ctx.lineTo(pBottomBase.x, pBottomBase.y);
+      ctx.lineTo(pLeftBase.x, pLeftBase.y);
+      ctx.closePath();
+      ctx.fillStyle = leftSideFill;
+      ctx.fill();
+
+      // 우측 입체 면
+      ctx.beginPath();
+      ctx.moveTo(pBottom.x, pBottom.y);
+      ctx.lineTo(pRight.x, pRight.y);
+      ctx.lineTo(pRightBase.x, pRightBase.y);
+      ctx.lineTo(pBottomBase.x, pBottomBase.y);
+      ctx.closePath();
+      ctx.fillStyle = rightSideFill;
+      ctx.fill();
+
+      // 상단 마름모 타일
+      ctx.beginPath();
+      ctx.moveTo(pTop.x, pTop.y);
+      ctx.lineTo(pRight.x, pRight.y);
+      ctx.lineTo(pBottom.x, pBottom.y);
+      ctx.lineTo(pLeft.x, pLeft.y);
+      ctx.closePath();
+      ctx.fillStyle = topFill;
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(167, 243, 208, 0.08)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      // 성소 중앙 문양
+      if (gx === 6 && gy === 6) {
+        ctx.beginPath();
+        ctx.ellipse(topCenter.x, topCenter.y, 18, 9, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+    }
+
+    function drawWorldObject(obj, timeSec) {
+      const gx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(obj.x)));
+      const gy = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(obj.y)));
+      const elev = terrainGrid[gx]?.[gy]?.elevation || 0;
+      const pos = worldToScreen(obj.x, obj.y, elev);
+      const s = obj.scale || 1;
+      const sway = Math.sin(timeSec * 1.8 + obj.x * 2) * 2.5;
+
+      // 2.5D 지면 그림자
+      ctx.beginPath();
+      ctx.ellipse(pos.x + 6 * s, pos.y + 3 * s, 18 * s, 9 * s, 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.28)';
+      ctx.fill();
+
+      if (obj.type === 'pine') {
+        // 나무 기둥
+        ctx.fillStyle = '#5c3a21';
+        ctx.fillRect(pos.x - 4 * s, pos.y - 18 * s, 8 * s, 18 * s);
+        // 3단 입체 침엽수 잎
+        const tiers = [
+          { yOff: -16, w: 22, h: 24, col: '#15803d' },
+          { yOff: -30, w: 18, h: 22, col: '#16a34a' },
+          { yOff: -42, w: 13, h: 18, col: '#22c55e' }
+        ];
+        tiers.forEach(t => {
+          ctx.beginPath();
+          ctx.moveTo(pos.x + sway * 0.6, pos.y + (t.yOff - t.h) * s);
+          ctx.lineTo(pos.x + t.w * s, pos.y + t.yOff * s);
+          ctx.lineTo(pos.x - t.w * s, pos.y + t.yOff * s);
+          ctx.closePath();
+          ctx.fillStyle = t.col;
+          ctx.fill();
+        });
+      } else if (obj.type === 'sakura') {
+        ctx.fillStyle = '#4a2c18';
+        ctx.fillRect(pos.x - 4 * s, pos.y - 20 * s, 8 * s, 20 * s);
+        const puffs = [
+          { dx: -10, dy: -28, r: 14, col: '#f472b6' },
+          { dx: 10, dy: -27, r: 13, col: '#ec4899' },
+          { dx: 0, dy: -37, r: 16, col: '#f9a8d4' }
+        ];
+        puffs.forEach(p => {
+          ctx.beginPath();
+          ctx.arc(pos.x + (p.dx + sway) * s, pos.y + p.dy * s, p.r * s, 0, Math.PI * 2);
+          ctx.fillStyle = p.col;
+          ctx.fill();
+        });
+      } else if (obj.type === 'rock') {
+        ctx.beginPath();
+        ctx.moveTo(pos.x - 14 * s, pos.y);
+        ctx.lineTo(pos.x - 9 * s, pos.y - 13 * s);
+        ctx.lineTo(pos.x + 5 * s, pos.y - 15 * s);
+        ctx.lineTo(pos.x + 15 * s, pos.y - 3 * s);
+        ctx.lineTo(pos.x + 8 * s, pos.y + 4 * s);
+        ctx.closePath();
+        ctx.fillStyle = '#64748b';
+        ctx.fill();
+        ctx.strokeStyle = '#94a3b8';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else if (obj.type === 'flower') {
+        const petals = ['#fde047', '#f472b6', '#38bdf8'];
+        for (let i = 0; i < 3; i++) {
+          const fx = pos.x + (i - 1) * 7 * s + sway * 0.4;
+          const fy = pos.y - (5 + (i % 2) * 3) * s;
+          ctx.beginPath();
+          ctx.arc(fx, fy, 3.2 * s, 0, Math.PI * 2);
+          ctx.fillStyle = petals[i];
+          ctx.fill();
+        }
+      }
+    }
+
+    function drawSpiritCharacter(entity, isMe, timeSec) {
+      const gx = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(entity.x)));
+      const gy = Math.max(0, Math.min(WORLD_SIZE - 1, Math.floor(entity.y)));
+      const elev = terrainGrid[gx]?.[gy]?.elevation || 0;
+      const bob = Math.sin(entity.bobPhase || 0) * 3.5;
+      const basePos = worldToScreen(entity.x, entity.y, elev);
+      const bodyPos = worldToScreen(entity.x, entity.y, elev + 12 + bob);
+
+      const palette = SPIRIT_PALETTES[(entity.paletteIdx || 0) % SPIRIT_PALETTES.length];
+      const auraObj = AURA_STYLES.find(a => a.id === (entity.auraId || 'aura_none')) || AURA_STYLES[0];
+      const crownObj = CROWN_STYLES.find(c => c.id === (entity.crownId || 'crown_leaf')) || CROWN_STYLES[0];
+
+      // 1. 발밑 오라 링 & 지면 그림자
+      ctx.beginPath();
+      ctx.ellipse(basePos.x, basePos.y + 2, 14, 7, 0, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.32)';
+      ctx.fill();
+
+      if (auraObj.id !== 'aura_none') {
+        const pulse = 1 + Math.sin(timeSec * 3.2) * 0.08;
+        ctx.beginPath();
+        ctx.ellipse(basePos.x, basePos.y + 1, 21 * pulse, 10.5 * pulse, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = auraObj.color;
+        ctx.lineWidth = 2.2;
+        ctx.stroke();
+
+        // 회전하는 오라 입자 2개
+        for (let k = 0; k < 2; k++) {
+          const ang = timeSec * 2.6 + k * Math.PI;
+          const ox = basePos.x + Math.cos(ang) * 20;
+          const oy = basePos.y + 1 + Math.sin(ang) * 10;
+          ctx.beginPath();
+          ctx.arc(ox, oy, 2.5, 0, Math.PI * 2);
+          ctx.fillStyle = auraObj.color;
+          ctx.fill();
+        }
+      }
+
+      // 2. 정령 빛무리 외곽 글로우
+      const grad = ctx.createRadialGradient(bodyPos.x, bodyPos.y, 4, bodyPos.x, bodyPos.y, 24);
+      grad.addColorStop(0, palette.glow);
+      grad.addColorStop(1, 'rgba(52, 211, 153, 0)');
+      ctx.beginPath();
+      ctx.arc(bodyPos.x, bodyPos.y, 24, 0, Math.PI * 2);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // 3. 정령 구체 몸체
+      ctx.beginPath();
+      ctx.arc(bodyPos.x, bodyPos.y, 13, 0, Math.PI * 2);
+      ctx.fillStyle = palette.primary;
+      ctx.fill();
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = isMe ? 2 : 1.2;
+      ctx.stroke();
+
+      // 귀여운 눈망울
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(bodyPos.x - 4, bodyPos.y - 1, 2, 0, Math.PI * 2);
+      ctx.arc(bodyPos.x + 4, bodyPos.y - 1, 2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4. 머리 장식(관) 렌더링
+      ctx.font = '14px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(crownObj.icon, bodyPos.x, bodyPos.y - 18);
+
+      // 5. 닉네임 및 보유 포인트 네임태그
+      const pts = isMe ? state.points : (entity.points || 0);
+      const tagText = `${entity.nickname} · ${pts}PT`;
+      ctx.font = 'bold 11px "Noto Sans KR", sans-serif';
+      const textW = ctx.measureText(tagText).width;
+      const tagX = bodyPos.x - textW / 2 - 7;
+      const tagY = bodyPos.y - 42;
+
+      ctx.fillStyle = isMe ? 'rgba(15, 35, 26, 0.88)' : 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(tagX, tagY, textW + 14, 18, 9);
+      ctx.fill();
+      ctx.strokeStyle = isMe ? 'rgba(253, 224, 71, 0.65)' : 'rgba(167, 243, 208, 0.3)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.fillStyle = isMe ? '#fde047' : '#ecfdf5';
+      ctx.fillText(tagText, bodyPos.x, tagY + 9);
+
+      // 6. 머리 위 실시간 채팅 말풍선
+      if (entity.chatBubble && Date.now() < (entity.chatBubbleUntil || 0)) {
+        const bText = entity.chatBubble;
+        ctx.font = '600 11px "Noto Sans KR", sans-serif';
+        const bw = Math.min(180, ctx.measureText(bText).width + 16);
+        const bx = bodyPos.x - bw / 2;
+        const by = tagY - 26;
+
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.95)';
+        ctx.beginPath();
+        ctx.roundRect(bx, by, bw, 21, 10);
+        ctx.fill();
+
+        ctx.fillStyle = '#064e3b';
+        ctx.fillText(bText.slice(0, 22), bodyPos.x, by + 10.5);
+      }
+    }
+
+    // --- 8. 입력 처리 (키보드 WASD/방향키 + 마우스/터치 이동 + 단축키) ---
+    window.addEventListener('keydown', (e) => {
+      if (document.activeElement && document.activeElement.tagName === 'INPUT') return;
+      const key = e.key.toLowerCase();
+      state.keys[key] = true;
+      state.me.targetX = null;
+      state.me.targetY = null;
+
+      if (key === 'l') openLeaderboardModal();
+      if (key === 'b') openShopModal();
+    });
+
+    window.addEventListener('keyup', (e) => {
+      state.keys[e.key.toLowerCase()] = false;
+    });
+
+    canvas.addEventListener('pointerdown', (e) => {
+      const worldPos = screenToWorld(e.clientX, e.clientY);
+      if (worldPos.x >= 0 && worldPos.x <= WORLD_SIZE && worldPos.y >= 0 && worldPos.y <= WORLD_SIZE) {
+        state.me.targetX = Math.max(0.35, Math.min(WORLD_SIZE - 0.35, worldPos.x));
+        state.me.targetY = Math.max(0.35, Math.min(WORLD_SIZE - 0.35, worldPos.y));
+      }
+    });
+
+    // --- 9. 메인 게임 루프 (업데이트 & 2.5D 깊이 정렬 렌더링) ---
+    let lastFrameTime = performance.now();
+    let lastNetSendTime = 0;
+
+    function updateAndRender(nowMs) {
+      const dt = Math.min(0.05, (nowMs - lastFrameTime) / 1000);
+      lastFrameTime = nowMs;
+      const timeSec = nowMs / 1000;
+
+      // 1) 10초 주기 포인트 동기화 타이머 갱신
+      syncPointTimer();
+
+      // 2) 플레이어 이동 물리 계산 (아이소메트릭 화면 기준 직관 방향)
+      let moveX = 0;
+      let moveY = 0;
+      if (state.keys['w'] || state.keys['arrowup'])    { moveX -= 1; moveY -= 1; }
+      if (state.keys['s'] || state.keys['arrowdown'])  { moveX += 1; moveY += 1; }
+      if (state.keys['a'] || state.keys['arrowleft'])  { moveX -= 1; moveY += 1; }
+      if (state.keys['d'] || state.keys['arrowright']) { moveX += 1; moveY -= 1; }
+
+      const moveSpeed = 3.6;
+      if (moveX !== 0 || moveY !== 0) {
+        const len = Math.hypot(moveX, moveY);
+        state.me.x += (moveX / len) * moveSpeed * dt;
+        state.me.y += (moveY / len) * moveSpeed * dt;
+      } else if (state.me.targetX !== null && state.me.targetY !== null) {
+        const dx = state.me.targetX - state.me.x;
+        const dy = state.me.targetY - state.me.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 0.08) {
+          state.me.x += (dx / dist) * moveSpeed * dt;
+          state.me.y += (dy / dist) * moveSpeed * dt;
+        } else {
+          state.me.targetX = null;
+          state.me.targetY = null;
+        }
+      }
+
+      state.me.x = Math.max(0.35, Math.min(WORLD_SIZE - 0.35, state.me.x));
+      state.me.y = Math.max(0.35, Math.min(WORLD_SIZE - 0.35, state.me.y));
+      state.me.bobPhase += dt * 4.8;
+
+      // 3) 원격 플레이어 보간 업데이트
+      state.remotePlayers.forEach(p => {
+        if (typeof p.targetX === 'number') {
+          p.x += (p.targetX - p.x) * Math.min(1, dt * 10);
+          p.y += (p.targetY - p.y) * Math.min(1, dt * 10);
+          p.bobPhase = (p.bobPhase || 0) + dt * 4.8;
+        }
+      });
+
+      // 주기적으로 내 위치 및 외형 서버 동기화
+      if (state.isConnected && nowMs - lastNetSendTime > 66) {
+        lastNetSendTime = nowMs;
+        sendWs({
+          type: 'MOVE',
+          x: state.me.x,
+          y: state.me.y,
+          paletteIdx: state.me.paletteIdx,
+          crownId: state.me.crownId,
+          auraId: state.me.auraId
+        });
+      }
+
+      // 4) 카메라 부드러운 추적
+      const playerIsoX = (state.me.x - state.me.y) * (TILE_W / 2);
+      const playerIsoY = (state.me.x + state.me.y) * (TILE_H / 2);
+      const targetCamX = window.innerWidth / 2 - playerIsoX;
+      const targetCamY = window.innerHeight / 2 - playerIsoY + 25;
+      state.camera.x += (targetCamX - state.camera.x) * Math.min(1, dt * 7);
+      state.camera.y += (targetCamY - state.camera.y) * Math.min(1, dt * 7);
+
+      // 5) 배경 그라데이션 렌더링
+      const bgGrad = ctx.createRadialGradient(
+        window.innerWidth / 2, window.innerHeight / 2, 60,
+        window.innerWidth / 2, window.innerHeight / 2, Math.max(window.innerWidth, window.innerHeight) * 0.75
+      );
+      bgGrad.addColorStop(0, '#1e3a2f');
+      bgGrad.addColorStop(1, '#0d1a14');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+
+      // 6) 2.5D 지형 타일 렌더링 (뒤에서 앞으로)
+      for (let sum = 0; sum <= (WORLD_SIZE - 1) * 2; sum++) {
+        for (let gx = 0; gx < WORLD_SIZE; gx++) {
+          const gy = sum - gx;
+          if (gy >= 0 && gy < WORLD_SIZE) {
+            drawIsoTile(terrainGrid[gx][gy], timeSec);
+          }
+        }
+      }
+
+      // 클릭 이동 목표 지점 표시
+      if (state.me.targetX !== null && state.me.targetY !== null) {
+        const dest = worldToScreen(state.me.targetX, state.me.targetY, 6);
+        ctx.beginPath();
+        ctx.ellipse(dest.x, dest.y, 10, 5, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(253, 224, 71, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      // 7) 깊이 정렬(Painter's Algorithm): 오브젝트 + 모든 캐릭터
+      const renderables = [];
+      state.worldObjects.forEach(obj => {
+        renderables.push({ depth: obj.x + obj.y, kind: 'obj', data: obj });
+      });
+      renderables.push({ depth: state.me.x + state.me.y, kind: 'me', data: state.me });
+      state.remotePlayers.forEach(p => {
+        renderables.push({ depth: p.x + p.y, kind: 'remote', data: p });
+      });
+
+      renderables.sort((a, b) => a.depth - b.depth);
+      renderables.forEach(item => {
+        if (item.kind === 'obj') {
+          drawWorldObject(item.data, timeSec);
+        } else if (item.kind === 'me') {
+          drawSpiritCharacter({ ...item.data, nickname: state.nickname }, true, timeSec);
+        } else {
+          drawSpiritCharacter(item.data, false, timeSec);
+        }
+      });
+
+      // 8) 파티클 업데이트 및 렌더링
+      for (let i = state.particles.length - 1; i >= 0; i--) {
+        const pt = state.particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          state.particles.splice(i, 1);
+          continue;
+        }
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt;
+        pt.z += pt.vz * dt;
+        pt.vz -= 55 * dt;
+
+        const sp = worldToScreen(pt.x, pt.y, Math.max(0, pt.z));
+        ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, pt.size, 0, Math.PI * 2);
+        ctx.fillStyle = pt.color;
+        ctx.fill();
+        ctx.globalAlpha = 1;
+      }
+
+      // 9) 떠오르는 텍스트 이펙트
+      for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+        const ft = state.floatingTexts[i];
+        ft.life -= dt;
+        if (ft.life <= 0) {
+          state.floatingTexts.splice(i, 1);
+          continue;
+        }
+        ft.z += 26 * dt;
+        const sp = worldToScreen(ft.x, ft.y, ft.z);
+        ctx.globalAlpha = Math.min(1, ft.life / 0.5);
+        ctx.font = '900 14px "Noto Sans KR", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = ft.color;
+        ctx.fillText(ft.text, sp.x, sp.y);
+        ctx.globalAlpha = 1;
+      }
+
+      // 10) 실시간 포인트 순위표 갱신
+      updateLeaderboardUI();
+
+      requestAnimationFrame(updateAndRender);
+    }
+
+    // --- 10. UI 상태 & 실시간 포인트 순위표 ---
+    function updateConnectionUI(connected) {
+      const badge = document.getElementById('connBadge');
+      const dot = document.getElementById('connDot');
+      const text = document.getElementById('connText');
+      if (connected) {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40';
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400';
+        text.textContent = '실시간 서버 동기화';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/20 text-amber-300 border border-amber-400/30';
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        text.textContent = '로컬 동기화 모드';
+      }
+    }
+
+    function getSortedRankingList() {
+      const list = [
+        {
+          id: state.playerId,
+          nickname: state.nickname,
+          points: state.points,
+          paletteIdx: state.me.paletteIdx,
+          isMe: true
+        }
+      ];
+      state.remotePlayers.forEach((p, id) => {
+        list.push({
+          id,
+          nickname: p.nickname || '익명정령',
+          points: p.points || 0,
+          paletteIdx: p.paletteIdx || 0,
+          isMe: false
+        });
+      });
+      list.sort((a, b) => b.points - a.points);
+      return list;
+    }
+
+    let lastLeaderboardRender = 0;
+    function updateLeaderboardUI(force = false) {
+      const now = performance.now();
+      if (!force && now - lastLeaderboardRender < 400) return;
+      lastLeaderboardRender = now;
+
+      const list = getSortedRankingList();
+      const myRankIdx = list.findIndex(item => item.isMe);
+      const myRankText = myRankIdx >= 0 ? `${myRankIdx + 1}위` : '-';
+
+      document.getElementById('onlineCount').textContent = list.length;
+      const rankHeaderEl = document.getElementById('myRankText');
+      if (rankHeaderEl) rankHeaderEl.textContent = myRankText;
+
+      const rankMedals = ['🥇', '🥈', '🥉'];
+      const ul = document.getElementById('playerListUI');
+      ul.innerHTML = list.slice(0, 5).map((item, idx) => {
+        const color = SPIRIT_PALETTES[item.paletteIdx % SPIRIT_PALETTES.length].primary;
+        const badge = rankMedals[idx] || `${idx + 1}.`;
+        return `
+          <li class="flex items-center justify-between gap-2 px-2 py-1 rounded-lg ${item.isMe ? 'bg-amber-400/15 text-amber-300 font-bold border border-amber-400/30' : 'text-emerald-100/85'}">
+            <span class="flex items-center gap-1.5 truncate">
+              <span class="w-4 text-center shrink-0 text-[11px]">${badge}</span>
+              <span class="w-2 h-2 rounded-full shrink-0" style="background:${color}"></span>
+              <span class="truncate">${escapeHtml(item.nickname)}${item.isMe ? ' (나)' : ''}</span>
+            </span>
+            <span class="tabular-nums text-amber-200 font-extrabold shrink-0">${item.points} PT</span>
+          </li>
+        `;
+      }).join('');
+
+      const fullModal = document.getElementById('leaderboardModal');
+      if (fullModal && !fullModal.classList.contains('hidden')) {
+        renderFullLeaderboard(list);
+      }
+    }
+
+    function renderFullLeaderboard(list = getSortedRankingList()) {
+      const container = document.getElementById('fullLeaderboardList');
+      if (!container) return;
+      const rankMedals = ['🥇', '🥈', '🥉'];
+      container.innerHTML = list.map((item, idx) => {
+        const color = SPIRIT_PALETTES[item.paletteIdx % SPIRIT_PALETTES.length].primary;
+        const rankLabel = rankMedals[idx] || `${idx + 1}위`;
+        return `
+          <div class="flex items-center justify-between gap-3 px-3.5 py-2.5 rounded-2xl border ${item.isMe ? 'bg-amber-400/15 border-amber-400/50 text-amber-200' : 'bg-emerald-950/80 border-emerald-500/25 text-emerald-50'}">
+            <div class="flex items-center gap-2.5 min-w-0">
+              <span class="w-7 text-center font-black text-sm shrink-0">${rankLabel}</span>
+              <span class="w-3 h-3 rounded-full shrink-0 border border-white/30" style="background:${color}"></span>
+              <span class="font-bold text-xs sm:text-sm truncate">${escapeHtml(item.nickname)}${item.isMe ? ' (나)' : ''}</span>
+            </div>
+            <span class="px-2.5 py-1 rounded-full bg-emerald-900/90 border border-emerald-500/30 text-xs font-black text-amber-300 tabular-nums shrink-0">
+              ${item.points} PT
+            </span>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openLeaderboardModal() {
+      const m = document.getElementById('leaderboardModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      renderFullLeaderboard();
+    }
+
+    document.getElementById('btnOpenLeaderboard').addEventListener('click', openLeaderboardModal);
+    document.getElementById('btnExpandLeaderboard').addEventListener('click', openLeaderboardModal);
+    document.getElementById('btnCloseLeaderboard').addEventListener('click', () => {
+      document.getElementById('leaderboardModal').classList.add('hidden');
+      document.getElementById('leaderboardModal').classList.remove('flex');
+    });
+
+    // 서버 설정 모달 바인딩
+    const modal = document.getElementById('serverModal');
+    document.getElementById('btnToggleServerModal').addEventListener('click', () => {
+      document.getElementById('inputNickname').value = state.nickname;
+      document.getElementById('inputWsUrl').value = state.wsUrl;
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    });
+    document.getElementById('btnChangeName').addEventListener('click', () => {
+      document.getElementById('btnToggleServerModal').click();
+    });
+    document.getElementById('btnCloseModal').addEventListener('click', () => {
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    });
+    document.getElementById('btnSaveSettings').addEventListener('click', () => {
+      const newNick = document.getElementById('inputNickname').value.trim();
+      const newUrl = document.getElementById('inputWsUrl').value.trim();
+      if (newNick) {
+        state.nickname = newNick;
+        document.getElementById('playerNameDisplay').textContent = state.nickname;
+      }
+      if (newUrl) {
+        state.wsUrl = newUrl;
+      }
+      persistState();
+      updateLeaderboardUI(true);
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      connectWebSocket();
+    });
+
+    // --- 11. 영구 외형 상점 시스템 로직 (52종) ---
+    let currentShopFilter = 'all';
+
+    function openShopModal() {
+      const m = document.getElementById('shopModal');
+      m.classList.remove('hidden');
+      m.classList.add('flex');
+      renderShopItems();
+    }
+
+    function isItemEquipped(item) {
+      if (item.category === 'color') return state.me.paletteIdx === item.paletteIdx;
+      if (item.category === 'crown') return state.me.crownId === item.crownId;
+      if (item.category === 'aura')  return state.me.auraId === item.auraId;
+      return false;
+    }
+
+    function renderShopItems() {
+      document.getElementById('shopPointsDisplay').textContent = state.points;
+      const grid = document.getElementById('shopItemsGrid');
+      const filtered = currentShopFilter === 'all'
+        ? SHOP_ITEMS
+        : SHOP_ITEMS.filter(i => i.category === currentShopFilter);
+
+      grid.innerHTML = filtered.map(item => {
+        const isOwned = item.cost === 0 || state.ownedItems.includes(item.id);
+        const equipped = isItemEquipped(item);
+        const canAfford = state.points >= item.cost;
+
+        let btnLabel = `${item.cost} PT 영구 구매`;
+        let btnStyle = 'bg-amber-400 hover:bg-amber-300 text-emerald-950';
+        if (equipped) {
+          btnLabel = '✓ 장착 중';
+          btnStyle = 'bg-emerald-800 text-emerald-300 border border-emerald-500/40';
+        } else if (isOwned) {
+          btnLabel = '영구 보유 (장착하기)';
+          btnStyle = 'bg-teal-500 hover:bg-teal-400 text-emerald-950';
+        }
+
+        return `
+          <div class="rounded-2xl bg-emerald-950/85 border ${equipped ? 'border-emerald-400' : 'border-emerald-500/25'} p-3 flex flex-col justify-between gap-2">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="w-7 h-7 rounded-xl flex items-center justify-center text-sm border border-white/15" style="background:${item.swatch}33">
+                  ${item.icon}
+                </span>
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-900/90 text-emerald-200">
+                  [외형] ${item.categoryLabel}
+                </span>
+              </div>
+              <div class="font-bold text-xs sm:text-sm text-white flex items-center gap-1.5">
+                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background:${item.swatch}"></span>
+                <span class="truncate">${item.name}</span>
+              </div>
+              <p class="text-[11px] text-emerald-300/75 mt-1 leading-snug">${item.desc}</p>
+            </div>
+            <button data-shop-id="${item.id}" ${(!isOwned && !canAfford) || equipped ? 'disabled' : ''}
+                    class="shop-buy-btn btn-nature w-full py-1.5 rounded-xl text-xs font-extrabold ${btnStyle}">
+              ${btnLabel}
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('.shop-buy-btn').forEach(btn => {
+        btn.addEventListener('click', () => purchaseOrEquipCosmetic(btn.dataset.shopId));
+      });
+    }
+
+    function applyCosmetic(item) {
+      if (item.category === 'color') {
+        state.me.paletteIdx = item.paletteIdx;
+      } else if (item.category === 'crown') {
+        state.me.crownId = item.crownId;
+      } else if (item.category === 'aura') {
+        state.me.auraId = item.auraId;
+      }
+      spawnBurstParticles(state.me.x, state.me.y, item.swatch || '#34d399', 22);
+    }
+
+    function purchaseOrEquipCosmetic(itemId) {
+      const item = SHOP_ITEMS.find(i => i.id === itemId);
+      if (!item) return;
+
+      const isOwned = item.cost === 0 || state.ownedItems.includes(item.id);
+
+      if (isOwned) {
+        applyCosmetic(item);
+        persistState();
+        renderShopItems();
+        showToast(`[외형] ${item.name}을(를) 장착했습니다!`, 'emerald');
+        return;
+      }
+
+      if (state.points < item.cost) {
+        showToast(`포인트가 부족합니다! (필요: ${item.cost} PT)`, 'rose');
+        return;
+      }
+
+      state.points -= item.cost;
+      state.ownedItems.push(item.id);
+      applyCosmetic(item);
+      persistState();
+      renderShopItems();
+      updateLeaderboardUI(true);
+      showToast(`✨ [영구 외형] ${item.name} 구매 및 장착 완료! (-${item.cost} PT)`, 'emerald');
+    }
+
+    document.querySelectorAll('.shop-filter-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        currentShopFilter = btn.dataset.shopFilter;
+        document.querySelectorAll('.shop-filter-btn').forEach(b => {
+          b.className = 'shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-950/80 text-emerald-200 border border-emerald-500/30';
+        });
+        btn.className = 'shop-filter-btn px-3 py-1 rounded-xl text-xs font-bold bg-emerald-500 text-emerald-950';
+        renderShopItems();
+      });
+    });
+
+    document.getElementById('btnOpenShop').addEventListener('click', openShopModal);
+    document.getElementById('btnCloseShop').addEventListener('click', () => {
+      document.getElementById('shopModal').classList.add('hidden');
+      document.getElementById('shopModal').classList.remove('flex');
+    });
+
+    // --- 12. 실시간 채팅 & 말풍선 로직 ---
+    function appendChatMessage(sender, text, isMe = false) {
+      const box = document.getElementById('chatMessages');
+      const row = document.createElement('div');
+      row.className = 'leading-snug break-words';
+      row.innerHTML = `<span class="font-bold ${isMe ? 'text-amber-300' : 'text-emerald-300'}">${escapeHtml(sender)}:</span> <span class="text-emerald-50">${escapeHtml(text)}</span>`;
+      box.appendChild(row);
+      box.scrollTop = box.scrollHeight;
+      while (box.children.length > 40) {
+        box.removeChild(box.firstChild);
+      }
+    }
+
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    document.getElementById('chatForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = document.getElementById('chatInput');
+      const text = input.value.trim();
+      if (!text) return;
+      input.value = '';
+
+      appendChatMessage(state.nickname, text, true);
+      state.me.chatBubble = text;
+      state.me.chatBubbleUntil = Date.now() + 5000;
+
+      sendWs({
+        type: 'CHAT_MESSAGE',
+        senderId: state.playerId,
+        nickname: state.nickname,
+        text
+      });
+    });
+
+    let chatCollapsed = false;
+    document.getElementById('btnToggleChatSize').addEventListener('click', () => {
+      chatCollapsed = !chatCollapsed;
+      document.getElementById('chatMessages').style.display = chatCollapsed ? 'none' : 'block';
+    });
+
+    // --- 13. 애플리케이션 시작 ---
+    window.onload = () => {
+      document.getElementById('playerNameDisplay').textContent = state.nickname;
+      initWorld();
+      updateLeaderboardUI(true);
+      connectWebSocket();
+      requestAnimationFrame(updateAndRender);
+    };
+  </script>
+</body>
+</html>
